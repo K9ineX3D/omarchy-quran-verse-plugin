@@ -1,26 +1,27 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.stevehnh.bible-verse-of-the-day",
-  "name": "Bible Verse of the Day",
+  "id": "io.github.k9inex3d.quran-verse-of-the-day",
+  "name": "Quran Verse of the Day",
   "version": "1.0.0",
-  "author": "stevehnh",
+  "author": "K9ineX3D",
   "license": "MIT",
-  "description": "Shows a daily Bible verse in the bar, fetched from bible-api.com, with a popup for the full text.",
+  "homepage": "https://github.com/K9ineX3D/omarchy-quran-verse-plugin",
+  "description": "Shows a daily Quran ayah in English, with its surah and verse reference, fetched from api.alquran.cloud.",
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Panel.qml" },
   "barWidget": {
-    "displayName": "Bible Verse",
-    "description": "Daily Bible verse fetched from bible-api.com",
+    "displayName": "Quran Verse",
+    "description": "Daily Quran ayah in English with surah and verse reference",
     "category": "Info",
     "allowMultiple": false,
     "defaultSection": "right",
-    "defaults": { "translation": "web" },
+    "defaults": { "translation": "en.sahih" },
     "schema": [
       {
         "key": "translation",
         "type": "string",
-        "label": "Translation (bible-api.com code, e.g. web, kjv, bbe, webbe, oeb-us)",
-        "defaultValue": "web"
+        "label": "Translation (AlQuran Cloud edition, e.g. en.sahih, en.asad, en.pickthall, en.yusufali, en.arberry)",
+        "defaultValue": "en.sahih"
       }
     ]
   }

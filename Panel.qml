@@ -1,18 +1,23 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "References.js" as References
 
 Panel {
   id: root
-  moduleName: "io.github.stevehnh.bible-verse-of-the-day"
-  ipcTarget: "io.github.stevehnh.bible-verse-of-the-day"
+  moduleName: "io.github.k9inex3d.quran-verse-of-the-day"
+  ipcTarget: "io.github.k9inex3d.quran-verse-of-the-day"
   manageIpc: false
 
   readonly property color foreground: bar ? bar.foreground : Color.foreground
   readonly property color dim: Qt.darker(foreground, 1.55)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property string label: verse.verseReference !== ""
+    ? verse.verseReference
+    : "Quran Verse of the Day"
   readonly property color barIconColor: verse.lastError !== "" && verse.verseText === ""
     ? Qt.darker(barForeground, 1.2)
     : barForeground
@@ -31,8 +36,10 @@ Panel {
 
   function notifyToday() {
     notifyProc.command = ["omarchy-notification-send",
-      verse.verseReference !== "" ? verse.verseReference : "Bible Verse of the Day",
-      verse.verseText !== "" ? verse.verseText : "Still loading today's verse…"]
+      References.plainText(root.label),
+      verse.verseText !== ""
+        ? References.plainText(verse.verseText)
+        : "Still loading today's ayah…"]
     notifyProc.running = true
   }
 
@@ -56,9 +63,9 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: ""
+    text: "\uf02d"
     foreground: root.barIconColor
-    tooltipText: verse.verseReference !== "" ? verse.verseReference : "Bible Verse of the Day"
+    tooltipText: root.label
     onPressed: function(buttonCode) {
       if (buttonCode === Qt.RightButton) root.notifyToday()
       else if (buttonCode === Qt.MiddleButton) verse.refresh()
@@ -73,8 +80,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(340))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(420))
+    contentWidth: panel.fittedContentWidth(Style.space(400))
+    contentHeight: panel.fittedContentHeight(contentColumn.implicitHeight, Style.space(560))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -83,48 +90,65 @@ Panel {
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) { if (t === "r" || t === "R") verse.refresh() }
 
-      Column {
-        id: column
-        anchors.left: parent.left
-        anchors.right: parent.right
-        spacing: Style.space(12)
+      Flickable {
+        id: flick
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: contentColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        PanelHero {
-          width: parent.width
-          title: verse.verseReference !== "" ? verse.verseReference : "Bible Verse of the Day"
-          meta: verse.translationName
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          iconComponent: Component {
-            Text {
-              text: ""
-              color: root.foreground
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.display
+        Column {
+          id: contentColumn
+          width: flick.width
+          spacing: Style.space(12)
+
+          PanelHero {
+            width: parent.width
+            title: root.label
+            meta: verse.translationName
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            iconComponent: Component {
+              Text {
+                textFormat: Text.PlainText
+                text: "\uf02d"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.display
+              }
             }
           }
-        }
 
-        PanelSeparator { foreground: root.foreground }
+          PanelSeparator { foreground: root.foreground }
 
-        Text {
-          width: parent.width
-          text: verse.verseText !== "" ? verse.verseText
-            : (verse.loading ? "Loading…" : (verse.lastError !== "" ? verse.lastError : ""))
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.body
-          wrapMode: Text.WordWrap
-        }
+          Text {
+            width: parent.width
+            textFormat: Text.PlainText
+            text: verse.verseText !== ""
+              ? verse.verseText
+              : (verse.loading ? "Loading…" : (verse.lastError !== "" ? verse.lastError : ""))
+            color: root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            lineHeight: 1.35
+            lineHeightMode: Text.ProportionalHeight
+            wrapMode: Text.WordWrap
+          }
 
-        Text {
-          visible: verse.lastError !== "" && verse.verseText !== ""
-          width: parent.width
-          text: verse.lastError
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          wrapMode: Text.WordWrap
+          Text {
+            visible: verse.lastError !== "" && verse.verseText !== ""
+            width: parent.width
+            textFormat: Text.PlainText
+            text: verse.lastError
+            color: root.dim
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.WordWrap
+          }
         }
       }
     }
