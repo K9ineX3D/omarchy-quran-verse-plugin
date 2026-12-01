@@ -1,5 +1,7 @@
 # Quran Verse of the Day
 
+![Quran Verse of the Day popup](preview.png)
+
 An [Omarchy](https://omarchy.org) (Quattro shell) bar-widget plugin that shows
 one Quran ayah in English each day, with its surah name and verse reference.
 
