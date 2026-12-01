@@ -31,6 +31,7 @@ Item {
   property int _cachedHour: -1
   property string _cachedTranslation: ""
   property bool _ready: false
+  property bool _cacheLoaded: false
   property bool _refreshQueued: false
 
   readonly property string verseReference: root.ayahInSurah > 0 && root.surahNumber > 0
@@ -84,7 +85,7 @@ Item {
   // Automatic path: a new ayah once per clock hour. A translation change
   // refetches the same ayah in the new edition instead of skipping it.
   function refreshIfStale() {
-    if (!root._ready || fetchProc.running) return
+    if (!root._ready || !root._cacheLoaded || fetchProc.running) return
     root.syncHour()
     if (root._cachedIndex < 0) {
       root.fetch(References.seedIndex(new Date()))
@@ -167,6 +168,7 @@ Item {
       root._cachedHour = -1
       root._cachedTranslation = ""
     }
+    root._cacheLoaded = true
     root.refreshIfStale()
   }
 
@@ -238,7 +240,10 @@ Item {
     atomicWrites: true
     printErrors: false
     onLoaded: root._applyCache(text())
-    onLoadFailed: root.refreshIfStale()
+    onLoadFailed: {
+      root._cacheLoaded = true
+      root.refreshIfStale()
+    }
   }
 
   // Checked once a minute: the ayah changes within a minute of every clock
