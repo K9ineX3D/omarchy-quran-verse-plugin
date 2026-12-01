@@ -2,7 +2,7 @@
 //
 // The index advances by STEP each hour and on each manual refresh. STEP is
 // coprime with the total, so the sequence visits every ayah exactly once
-// before repeating (6,236 hours, about 8.6 months). A cursor is stored with
+// before repeating (6,236 hours, about 8.5 months). A cursor is stored with
 // the cache, which keeps the position across restarts and makes "refresh"
 // simply mean "next ayah".
 var TOTAL_AYAHS = 6236

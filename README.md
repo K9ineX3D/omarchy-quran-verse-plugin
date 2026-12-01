@@ -12,7 +12,7 @@ number, translation name, full ayah text, and the refresh button. Longer ayahs
 scroll.
 
 The widget walks all **6,236 ayahs** in a fixed rotation: one per hour, no
-repeats until the cycle completes after about 8.6 months. The text is fetched
+repeats until the cycle completes after about 8.5 months. The text is fetched
 from the free, keyless [AlQuran Cloud API](https://alquran.cloud/api) and
 cached locally, so it only hits the network when the ayah changes.
 
