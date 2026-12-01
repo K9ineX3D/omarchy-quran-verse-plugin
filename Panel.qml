@@ -17,7 +17,7 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property string label: verse.verseReference !== ""
     ? verse.verseReference
-    : "Quran Verse of the Day"
+    : "Quran Verse"
   readonly property color barIconColor: verse.lastError !== "" && verse.verseText === ""
     ? Qt.darker(barForeground, 1.2)
     : barForeground
@@ -119,6 +119,18 @@ Panel {
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.display
+              }
+            }
+            trailingControl: Component {
+              Button {
+                text: "New verse"
+                iconText: "\uf021"
+                tooltipText: "Show the next ayah"
+                bordered: true
+                enabled: !verse.loading
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                onClicked: verse.refresh()
               }
             }
           }

@@ -1,35 +1,54 @@
-// Picks one of the 6,236 ayahs for each day.
+// Picks the next ayah in a fixed rotation through all 6,236 ayahs.
 //
-// The ayah number is a modular walk over the whole Quran: STEP is coprime with
-// the total, so the sequence visits every ayah exactly once before repeating
-// (6,236 days, about 17 years). The same date always resolves to the same
-// ayah, in every timezone, because the day number is built from the local
-// calendar date converted to a UTC day count (DST cannot skip or repeat a day).
+// The index advances by STEP each hour and on each manual refresh. STEP is
+// coprime with the total, so the sequence visits every ayah exactly once
+// before repeating (6,236 hours, about 8.6 months). A cursor is stored with
+// the cache, which keeps the position across restarts and makes "refresh"
+// simply mean "next ayah".
 var TOTAL_AYAHS = 6236
 var STEP = 1699 // prime, and coprime with 6236 = 2^2 * 1559
-var OFFSET = 0
+var HOUR_MS = 3600000
 
 var DEFAULT_TRANSLATION = "en.sahih"
 // English editions only: the widget is designed to show one English line, so a
 // setting that points at an Arabic or other-language edition is rejected.
 var TRANSLATION_PATTERN = /^en\.[a-z0-9-]{2,40}$/
 
-function dayNumber(date) {
-  var utc = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  return Math.floor(utc / 86400000)
+// Whole hours since the Unix epoch. Epoch hours are timezone-independent, so
+// an hour boundary is the same instant everywhere and DST cannot skip one.
+function hourNumber(date) {
+  var ms = date && typeof date.getTime === "function" ? date.getTime() : Number(date)
+  return Math.floor(ms / HOUR_MS)
 }
 
-function ayahNumberForDate(date) {
-  var index = ((dayNumber(date) * STEP + OFFSET) % TOTAL_AYAHS + TOTAL_AYAHS) % TOTAL_AYAHS
-  return index + 1
+// Wraps any integer into 0..TOTAL_AYAHS-1.
+function normaliseIndex(value) {
+  var n = Math.floor(Number(value))
+  if (!isFinite(n)) return 0
+  return ((n % TOTAL_AYAHS) + TOTAL_AYAHS) % TOTAL_AYAHS
+}
+
+// Where a fresh install starts: a different ayah for every hour, so the first
+// verse does not depend on installation time beyond the hour.
+function seedIndex(date) {
+  return normaliseIndex(hourNumber(date) * STEP)
+}
+
+// Moves the cursor forward (or backward) by whole steps.
+function advanceIndex(index, steps) {
+  var s = Math.floor(Number(steps))
+  if (!isFinite(s)) s = 1
+  return normaliseIndex(normaliseIndex(index) + STEP * s)
 }
 
 function pad2(n) {
   return n < 10 ? "0" + n : String(n)
 }
 
-function isoDate(date) {
-  return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate())
+// Debug-friendly timestamp for the cache file.
+function isoDateTime(date) {
+  return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate()) +
+    " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes())
 }
 
 function normaliseTranslation(value) {
@@ -83,9 +102,13 @@ function referenceLabel(surahName, surahNumber, ayahNumber) {
 if (typeof module !== "undefined") {
   module.exports = {
     TOTAL_AYAHS: TOTAL_AYAHS,
+    STEP: STEP,
     DEFAULT_TRANSLATION: DEFAULT_TRANSLATION,
-    ayahNumberForDate: ayahNumberForDate,
-    isoDate: isoDate,
+    hourNumber: hourNumber,
+    normaliseIndex: normaliseIndex,
+    seedIndex: seedIndex,
+    advanceIndex: advanceIndex,
+    isoDateTime: isoDateTime,
     normaliseTranslation: normaliseTranslation,
     apiUrl: apiUrl,
     cleanText: cleanText,

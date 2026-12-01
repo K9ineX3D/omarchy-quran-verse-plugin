@@ -15,8 +15,7 @@ Item {
   readonly property string translation: References.normaliseTranslation(setting("translation", References.DEFAULT_TRANSLATION))
   onTranslationChanged: Qt.callLater(function() { root.refreshIfStale() })
 
-  property string todayIso: ""
-  property int todayAyah: 0
+  property int currentHour: 0
 
   property int ayahNumber: 0
   property string surahName: ""
@@ -27,10 +26,12 @@ Item {
   property bool loading: false
   property string lastError: ""
 
-  property string _cachedDate: ""
+  // Cursor state of the ayah that is actually on screen. index is 0-based.
+  property int _cachedIndex: -1
+  property int _cachedHour: -1
   property string _cachedTranslation: ""
-  property int _cachedAyah: 0
   property bool _ready: false
+  property bool _refreshQueued: false
 
   readonly property string verseReference: root.ayahInSurah > 0 && root.surahNumber > 0
     ? References.referenceLabel(root.surahName, root.surahNumber, root.ayahInSurah)
@@ -45,66 +46,90 @@ Item {
     return value === undefined || value === null ? fallback : value
   }
 
-  function syncToday() {
-    var now = new Date()
-    root.todayIso = References.isoDate(now)
-    root.todayAyah = References.ayahNumberForDate(now)
+  function syncHour() {
+    root.currentHour = References.hourNumber(new Date())
   }
 
-  // Captures the reference/translation/date actually requested, so a settings
-  // change or midnight rollover that lands mid-flight cannot mislabel the
-  // response that comes back.
-  function fetch() {
-    if (fetchProc.running) return
-    root.syncToday()
+  // Fetches the ayah at a 0-based index. Captures the index, edition and hour
+  // that were requested, so a midnight-style rollover or a settings change
+  // during the request cannot mislabel the response.
+  function fetch(index) {
+    if (fetchProc.running) {
+      root._refreshQueued = true
+      return
+    }
+    var idx = References.normaliseIndex(index)
+    root.syncHour()
     root.loading = true
     root.lastError = ""
+    fetchProc.requestedIndex = idx
     fetchProc.requestedTranslation = root.translation
-    fetchProc.requestedAyah = root.todayAyah
-    fetchProc.requestedDate = root.todayIso
+    fetchProc.requestedHour = root.currentHour
     fetchProc.command = ["curl", "-fsS", "--max-time", "8", "--max-filesize", "200000",
-      References.apiUrl(fetchProc.requestedAyah, fetchProc.requestedTranslation)]
+      References.apiUrl(idx + 1, fetchProc.requestedTranslation)]
     fetchProc.running = true
   }
 
+  // Manual refresh: always moves to the next ayah in the rotation.
   function refresh() {
-    fetch()
+    if (fetchProc.running) {
+      root._refreshQueued = true
+      return
+    }
+    root.syncHour()
+    var base = root._cachedIndex >= 0 ? root._cachedIndex : References.seedIndex(new Date())
+    root.fetch(References.advanceIndex(base, 1))
   }
 
-  // Retry only when the request itself became outdated (midnight rolled over,
-  // translation changed). A plain network failure must not spin: that would
-  // re-run curl in a loop while the machine is offline.
-  function retryIfRequestStale() {
-    if (fetchProc.running) return
-    root.syncToday()
-    if (fetchProc.requestedDate !== root.todayIso ||
-        fetchProc.requestedTranslation !== root.translation ||
-        fetchProc.requestedAyah !== root.todayAyah) root.fetch()
-  }
-
+  // Automatic path: a new ayah once per clock hour. A translation change
+  // refetches the same ayah in the new edition instead of skipping it.
   function refreshIfStale() {
     if (!root._ready || fetchProc.running) return
-    root.syncToday()
-    if (root._cachedDate !== root.todayIso ||
-        root._cachedTranslation !== root.translation ||
-        root._cachedAyah !== root.todayAyah) root.fetch()
+    root.syncHour()
+    if (root._cachedIndex < 0) {
+      root.fetch(References.seedIndex(new Date()))
+    } else if (root._cachedTranslation !== root.translation) {
+      root.fetch(root._cachedIndex)
+    } else if (root._cachedHour !== root.currentHour) {
+      root.fetch(References.advanceIndex(root._cachedIndex, 1))
+    }
   }
 
-  function saveCache(date, translation, ayah) {
+  // Runs after a request settles. Retries only when the request itself became
+  // outdated, or when a click arrived while it was in flight. A plain network
+  // failure must not spin: that would re-run curl in a loop while offline.
+  function retryIfRequestStale() {
+    if (fetchProc.running) return
+    if (root._refreshQueued) {
+      root._refreshQueued = false
+      root.refresh()
+      return
+    }
+    root.syncHour()
+    if (fetchProc.requestedTranslation !== root.translation) {
+      root.fetch(fetchProc.requestedIndex)
+    } else if (fetchProc.requestedHour !== root.currentHour) {
+      root.fetch(References.advanceIndex(fetchProc.requestedIndex, 1))
+    }
+  }
+
+  function saveCache(index, translation, hour) {
     // Mark the cache as current before writing, so a load event triggered by
     // the write cannot look stale and start a second fetch.
-    root._cachedDate = date
+    root._cachedIndex = index
     root._cachedTranslation = translation
-    root._cachedAyah = ayah
+    root._cachedHour = hour
     cacheFile.setText(JSON.stringify({
-      date: date,
+      hour: hour,
+      index: index,
       translation: translation,
-      ayah: ayah,
+      ayah: index + 1,
       surahName: root.surahName,
       surahNumber: root.surahNumber,
       ayahInSurah: root.ayahInSurah,
       text: root.verseText,
-      translationName: root.translationName
+      translationName: root.translationName,
+      updatedAt: References.isoDateTime(new Date())
     }, null, 2) + "\n")
   }
 
@@ -112,11 +137,25 @@ Item {
     try {
       var data = JSON.parse(String(raw || ""))
       if (!data || typeof data !== "object") throw new Error("bad cache")
-      root._cachedDate = String(data.date || "")
+
+      var idx = Math.floor(Number(data.index))
+      if (!(idx >= 0 && idx < References.TOTAL_AYAHS)) {
+        // Cache written by the day-based version: only the global ayah number
+        // exists, so keep that verse and treat it as current for this hour.
+        var ayah = Math.floor(Number(data.ayah))
+        idx = ayah >= 1 && ayah <= References.TOTAL_AYAHS ? ayah - 1 : -1
+      }
+      if (idx < 0) throw new Error("bad index")
+
+      var hour = Math.floor(Number(data.hour))
+      if (!(hour > 0)) hour = References.hourNumber(new Date())
+
+      root._cachedIndex = idx
+      root._cachedHour = hour
       root._cachedTranslation = String(data.translation || "")
-      root._cachedAyah = Number(data.ayah) || 0
+
       if (typeof data.text === "string" && data.text !== "") {
-        root.ayahNumber = Number(data.ayah) || 0
+        root.ayahNumber = Number(data.ayah) || idx + 1
         root.surahName = References.safeLabel(data.surahName, "Quran")
         root.surahNumber = Number(data.surahNumber) || 0
         root.ayahInSurah = Number(data.ayahInSurah) || 0
@@ -124,9 +163,9 @@ Item {
         root.translationName = References.safeLabel(data.translationName, "")
       }
     } catch (e) {
-      root._cachedDate = ""
+      root._cachedIndex = -1
+      root._cachedHour = -1
       root._cachedTranslation = ""
-      root._cachedAyah = 0
     }
     root.refreshIfStale()
   }
@@ -140,21 +179,21 @@ Item {
   Process {
     id: fetchProc
     running: false
+    property int requestedIndex: 0
     property string requestedTranslation: ""
-    property int requestedAyah: 0
-    property string requestedDate: ""
+    property int requestedHour: 0
     stdout: StdioCollector { id: fetchStdout; waitForEnd: true }
     stderr: StdioCollector { id: fetchStderr; waitForEnd: true }
     onExited: function(exitCode) {
       root.loading = false
       if (exitCode !== 0) {
-        root.lastError = "Couldn't load today's ayah"
+        root.lastError = "Couldn't load the ayah"
         Qt.callLater(root.retryIfRequestStale)
         return
       }
       var stdout = String(fetchStdout.text || "")
       if (stdout.length > 200000) {
-        root.lastError = "Today's ayah response was too large"
+        root.lastError = "The ayah response was too large"
         Qt.callLater(root.retryIfRequestStale)
         return
       }
@@ -172,7 +211,7 @@ Item {
         if (editionId !== fetchProc.requestedTranslation) throw new Error("edition")
         var text = References.cleanText(ayah.text)
         if (text === "" || text.length > 8000) throw new Error("bad text")
-        root.ayahNumber = Number(ayah.number) || fetchProc.requestedAyah
+        root.ayahNumber = Number(ayah.number) || fetchProc.requestedIndex + 1
         root.surahName = References.safeLabel(ayah.surah && ayah.surah.englishName, "Quran")
         root.surahNumber = Number(ayah.surah && ayah.surah.number) || 0
         root.ayahInSurah = Number(ayah.numberInSurah) || 0
@@ -181,13 +220,13 @@ Item {
           ayah.edition && ayah.edition.englishName,
           fetchProc.requestedTranslation)
         root.lastError = ""
-        root.saveCache(fetchProc.requestedDate, fetchProc.requestedTranslation, fetchProc.requestedAyah)
+        root.saveCache(fetchProc.requestedIndex, fetchProc.requestedTranslation, fetchProc.requestedHour)
       } catch (e) {
         root.lastError = String(e && e.message) === "edition"
           ? "Unknown translation edition"
-          : "Couldn't parse today's ayah"
+          : "Couldn't parse the ayah"
       }
-      // The setting or the day may have moved on while this request was in
+      // The edition or the hour may have moved on while this request was in
       // flight; re-check now that fetchProc.running has settled.
       Qt.callLater(root.retryIfRequestStale)
     }
@@ -199,11 +238,13 @@ Item {
     atomicWrites: true
     printErrors: false
     onLoaded: root._applyCache(text())
-    onLoadFailed: root.fetch()
+    onLoadFailed: root.refreshIfStale()
   }
 
+  // Checked once a minute: the ayah changes within a minute of every clock
+  // hour, and a suspend/resume cycle is caught as soon as timers run again.
   Timer {
-    interval: 3600000
+    interval: 60000
     repeat: true
     running: true
     onTriggered: root.refreshIfStale()
@@ -211,7 +252,7 @@ Item {
 
   Component.onCompleted: {
     ensureDirProc.running = true
-    root.syncToday()
+    root.syncHour()
     root._ready = true
     Qt.callLater(function() { cacheFile.reload() })
   }

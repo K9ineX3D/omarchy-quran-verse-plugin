@@ -2,37 +2,54 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const refs = require("../References.js")
 
-test("every date maps to an ayah in 1..6236", () => {
-  const start = new Date(2026, 0, 1)
-  for (let i = 0; i < 10000; i++) {
-    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
-    const n = refs.ayahNumberForDate(date)
-    assert.ok(Number.isInteger(n), `not an integer for ${date.toISOString()}`)
-    assert.ok(n >= 1 && n <= refs.TOTAL_AYAHS, `out of range: ${n}`)
-  }
+test("hourNumber is a whole number of hours and advances at the boundary", () => {
+  const base = Date.UTC(2026, 0, 1, 10, 0, 0)
+  assert.equal(refs.hourNumber(new Date(base)), base / 3600000)
+  assert.equal(refs.hourNumber(new Date(base + 3599999)), base / 3600000)
+  assert.equal(refs.hourNumber(new Date(base + 3600000)), base / 3600000 + 1)
 })
 
-test("a full cycle visits all 6,236 ayahs exactly once", () => {
-  const start = new Date(2026, 0, 1)
+test("seedIndex stays in range and is stable within the same hour", () => {
+  const base = Date.UTC(2026, 0, 1, 0, 0, 0)
+  for (let i = 0; i < 10000; i++) {
+    const date = new Date(base + i * 3600000)
+    const index = refs.seedIndex(date)
+    assert.ok(Number.isInteger(index), `not an integer at hour ${i}`)
+    assert.ok(index >= 0 && index < refs.TOTAL_AYAHS, `out of range: ${index}`)
+  }
+  const morning = new Date(Date.UTC(2026, 5, 1, 9, 15, 0))
+  const later = new Date(Date.UTC(2026, 5, 1, 9, 59, 59))
+  assert.equal(refs.seedIndex(morning), refs.seedIndex(later))
+})
+
+test("a full cycle of hourly steps visits all 6,236 ayahs exactly once", () => {
   const seen = new Set()
+  let index = 0
   for (let i = 0; i < refs.TOTAL_AYAHS; i++) {
-    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
-    seen.add(refs.ayahNumberForDate(date))
+    seen.add(index)
+    index = refs.advanceIndex(index, 1)
   }
   assert.equal(seen.size, refs.TOTAL_AYAHS)
+  assert.equal(index, 0, "the cursor returns to the start after a full cycle")
 })
 
-test("the same date always resolves to the same ayah", () => {
-  const date = new Date(2026, 11, 1)
-  const first = refs.ayahNumberForDate(date)
-  for (let i = 0; i < 10; i++) {
-    assert.equal(refs.ayahNumberForDate(new Date(2026, 11, 1)), first)
+test("consecutive manual refreshes never repeat an ayah", () => {
+  let index = 123
+  const seen = new Set([index])
+  for (let i = 0; i < 1000; i++) {
+    index = refs.advanceIndex(index, 1)
+    assert.ok(!seen.has(index), `repeated ayah at step ${i}`)
+    seen.add(index)
   }
 })
 
-test("isoDate uses zero-padded local components", () => {
-  assert.equal(refs.isoDate(new Date(2026, 0, 5)), "2026-01-05")
-  assert.equal(refs.isoDate(new Date(2026, 11, 31)), "2026-12-31")
+test("advanceIndex wraps in both directions and clamps bad steps", () => {
+  assert.equal(refs.advanceIndex(refs.TOTAL_AYAHS - 1, 1), refs.STEP - 1)
+  assert.equal(refs.advanceIndex(0, -1), refs.TOTAL_AYAHS - refs.STEP)
+  assert.equal(refs.advanceIndex(5, "nope"), refs.advanceIndex(5, 1))
+  assert.equal(refs.normaliseIndex(-1), refs.TOTAL_AYAHS - 1)
+  assert.equal(refs.normaliseIndex(refs.TOTAL_AYAHS + 7), 7)
+  assert.equal(refs.normaliseIndex("nope"), 0)
 })
 
 test("apiUrl builds a fixed HTTPS endpoint", () => {
@@ -83,4 +100,8 @@ test("referenceLabel formats surah name and verse number", () => {
   assert.equal(refs.referenceLabel("An-Naas", 114, 6), "An-Naas 114:6")
   assert.equal(refs.referenceLabel("Al-Baqara", 0, 255), "Al-Baqara")
   assert.equal(refs.referenceLabel("Al-Baqara", 2, 0), "Al-Baqara")
+})
+
+test("isoDateTime formats a cache-friendly timestamp", () => {
+  assert.equal(refs.isoDateTime(new Date(2026, 0, 5, 9, 7)), "2026-01-05 09:07")
 })
