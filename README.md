@@ -4,8 +4,9 @@
 
 An [Omarchy](https://omarchy.org) (Quattro shell) bar-widget plugin that shows
 a Quran ayah in English, with its surah name and verse reference. The ayah
-changes every hour, and a **New verse** button in the popup moves to the next
-one immediately.
+changes every hour, a passive preview appears on screen when the new ayah
+arrives, and a **New verse** button in the popup moves to the next one
+immediately.
 
 A book icon sits in the bar; clicking it opens a popup with the surah, verse
 number, translation name, full ayah text, and the refresh button. Longer ayahs
@@ -46,19 +47,30 @@ The ayah advances automatically within a minute of every clock hour. If the
 computer was asleep or the shell was not running, it advances once when it
 comes back rather than skipping through the missed hours.
 
+When a live hour change brings a new ayah, a passive preview card appears next
+to the bar for 25 seconds. It never takes keyboard focus and never blocks
+clicks, so it will not interrupt typing or swallow input in the application
+underneath. Click the bar icon to open the full, scrollable popup. The preview
+is skipped while the popup is already open, and on the other monitors of a
+multi-monitor bar when they are not focused.
+
 ## Configuration
 
-The plugin has one setting, `translation` — any English
-[AlQuran Cloud text edition](https://alquran.cloud/api) identifier. It defaults
-to `en.sahih` (Saheeh International). Other English editions include
-`en.asad`, `en.pickthall`, `en.yusufali`, and `en.arberry`; the API's edition
-list has the full set if you want something else.
+The plugin has two settings:
 
-Set it through the plugin's settings form in the Omarchy settings panel, or
+- `translation` — any English
+  [AlQuran Cloud text edition](https://alquran.cloud/api) identifier. It
+  defaults to `en.sahih` (Saheeh International). Other English editions include
+  `en.asad`, `en.pickthall`, `en.yusufali`, and `en.arberry`; the API's edition
+  list has the full set if you want something else.
+- `autoShow` — show the passive hourly preview. Defaults to `true`; set it to
+  `false` if you only want the bar reference and the popup.
+
+Set them through the plugin's settings form in the Omarchy settings panel, or
 directly in `~/.config/omarchy/shell.json` next to the plugin's bar entry:
 
 ```json
-{ "id": "io.github.k9inex3d.quran-verse-of-the-day", "translation": "en.pickthall" }
+{ "id": "io.github.k9inex3d.quran-verse-of-the-day", "translation": "en.pickthall", "autoShow": true }
 ```
 
 Changing the translation refetches the same ayah in the new edition. To move

@@ -6,6 +6,10 @@ import "References.js" as References
 Item {
   id: root
 
+  // Emitted only when a live clock-hour rollover fetched a different ayah.
+  // Startup loads, manual refreshes and translation changes stay quiet.
+  signal hourlyChanged()
+
   property var settings: ({})
 
   readonly property string home: Quickshell.env("HOME")
@@ -32,6 +36,7 @@ Item {
   property string _cachedTranslation: ""
   property bool _ready: false
   property bool _cacheLoaded: false
+  property bool _primed: false
   property bool _refreshQueued: false
 
   readonly property string verseReference: root.ayahInSurah > 0 && root.surahNumber > 0
@@ -51,10 +56,12 @@ Item {
     root.currentHour = References.hourNumber(new Date())
   }
 
-  // Fetches the ayah at a 0-based index. Captures the index, edition and hour
-  // that were requested, so a midnight-style rollover or a settings change
-  // during the request cannot mislabel the response.
-  function fetch(index) {
+  // Fetches the ayah at a 0-based index. `reason` is "startup", "manual",
+  // "translation" or "hourly"; only "hourly" raises hourlyChanged() after a
+  // successful load. Captures the index, edition and hour that were requested,
+  // so a rollover or a settings change during the request cannot mislabel the
+  // response.
+  function fetch(index, reason) {
     if (fetchProc.running) {
       root._refreshQueued = true
       return
@@ -66,6 +73,7 @@ Item {
     fetchProc.requestedIndex = idx
     fetchProc.requestedTranslation = root.translation
     fetchProc.requestedHour = root.currentHour
+    fetchProc.requestedReason = reason || "manual"
     fetchProc.command = ["curl", "-fsS", "--max-time", "8", "--max-filesize", "200000",
       References.apiUrl(idx + 1, fetchProc.requestedTranslation)]
     fetchProc.running = true
@@ -79,7 +87,7 @@ Item {
     }
     root.syncHour()
     var base = root._cachedIndex >= 0 ? root._cachedIndex : References.seedIndex(new Date())
-    root.fetch(References.advanceIndex(base, 1))
+    root.fetch(References.advanceIndex(base, 1), "manual")
   }
 
   // Automatic path: a new ayah once per clock hour. A translation change
@@ -88,11 +96,11 @@ Item {
     if (!root._ready || !root._cacheLoaded || fetchProc.running) return
     root.syncHour()
     if (root._cachedIndex < 0) {
-      root.fetch(References.seedIndex(new Date()))
+      root.fetch(References.seedIndex(new Date()), "startup")
     } else if (root._cachedTranslation !== root.translation) {
-      root.fetch(root._cachedIndex)
+      root.fetch(root._cachedIndex, "translation")
     } else if (root._cachedHour !== root.currentHour) {
-      root.fetch(References.advanceIndex(root._cachedIndex, 1))
+      root.fetch(References.advanceIndex(root._cachedIndex, 1), root._primed ? "hourly" : "startup")
     }
   }
 
@@ -108,9 +116,10 @@ Item {
     }
     root.syncHour()
     if (fetchProc.requestedTranslation !== root.translation) {
-      root.fetch(fetchProc.requestedIndex)
+      root.fetch(fetchProc.requestedIndex, "translation")
     } else if (fetchProc.requestedHour !== root.currentHour) {
-      root.fetch(References.advanceIndex(fetchProc.requestedIndex, 1))
+      root.fetch(References.advanceIndex(fetchProc.requestedIndex, 1),
+        fetchProc.requestedReason === "hourly" ? "hourly" : "startup")
     }
   }
 
@@ -170,6 +179,15 @@ Item {
     }
     root._cacheLoaded = true
     root.refreshIfStale()
+    // A cache that already matches this hour needs no startup fetch, so the
+    // session is primed immediately. A stale or missing cache primes after its
+    // fetch settles (see onExited), which keeps the startup reconciliation from
+    // raising a preview.
+    if (root._cachedIndex >= 0
+        && root._cachedHour === root.currentHour
+        && root._cachedTranslation === root.translation) {
+      root._primed = true
+    }
   }
 
   Process {
@@ -184,10 +202,14 @@ Item {
     property int requestedIndex: 0
     property string requestedTranslation: ""
     property int requestedHour: 0
+    property string requestedReason: "manual"
     stdout: StdioCollector { id: fetchStdout; waitForEnd: true }
     stderr: StdioCollector { id: fetchStderr; waitForEnd: true }
     onExited: function(exitCode) {
       root.loading = false
+      // The startup reconciliation has settled, so a later clock-hour change
+      // should count as a live rollover and may raise the preview.
+      root._primed = true
       if (exitCode !== 0) {
         root.lastError = "Couldn't load the ayah"
         Qt.callLater(root.retryIfRequestStale)
@@ -223,6 +245,7 @@ Item {
           fetchProc.requestedTranslation)
         root.lastError = ""
         root.saveCache(fetchProc.requestedIndex, fetchProc.requestedTranslation, fetchProc.requestedHour)
+        if (fetchProc.requestedReason === "hourly") root.hourlyChanged()
       } catch (e) {
         root.lastError = String(e && e.message) === "edition"
           ? "Unknown translation edition"

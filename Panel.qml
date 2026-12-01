@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
@@ -22,6 +23,22 @@ Panel {
     ? Qt.darker(barForeground, 1.2)
     : barForeground
 
+  readonly property bool autoShow: {
+    var value = root.settings ? root.settings.autoShow : undefined
+    if (value === undefined || value === null) return true
+    return value === true || value === "true" || value === 1
+  }
+
+  // The hourly preview uses a full-screen layer surface. On a multi-monitor
+  // bar only the instance on the focused output should raise it, otherwise
+  // every monitor's copy would stack a card on the same screen.
+  readonly property bool onFocusedScreen: {
+    var monitor = Hyprland.focusedMonitor
+    var win = button.QsWindow.window
+    if (!monitor || !win || !win.screen) return true
+    return String(win.screen.name) === String(monitor.name)
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -30,8 +47,25 @@ Panel {
     settings: root.settings
   }
 
-  onOpenedChanged: if (opened) {
-    Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+  Preview {
+    id: preview
+    verse: verse
+    anchorItem: button
+    bar: root.bar
+  }
+
+  Connections {
+    target: verse
+    function onHourlyChanged() {
+      if (root.autoShow && !root.opened && root.onFocusedScreen) preview.show()
+    }
+  }
+
+  onOpenedChanged: {
+    if (opened) {
+      preview.shown = false
+      Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+    }
   }
 
   function notifyToday() {
@@ -39,7 +73,7 @@ Panel {
       References.plainText(root.label),
       verse.verseText !== ""
         ? References.plainText(verse.verseText)
-        : "Still loading today's ayah…"]
+        : "Still loading the ayah…"]
     notifyProc.running = true
   }
 
