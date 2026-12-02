@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "References.js" as References
+import "Quotes.js" as Quotes
 
 Item {
   id: root
@@ -34,6 +35,7 @@ Item {
   property int _cachedIndex: -1
   property int _cachedHour: -1
   property string _cachedTranslation: ""
+  property int _quoteOffset: 0
   property bool _ready: false
   property bool _cacheLoaded: false
   property bool _primed: false
@@ -42,6 +44,15 @@ Item {
   readonly property string verseReference: root.ayahInSurah > 0 && root.surahNumber > 0
     ? References.referenceLabel(root.surahName, root.surahNumber, root.ayahInSurah)
     : ""
+
+  // The quote is the quote of the hour the visible ayah belongs to. It changes
+  // with the hourly rotation, stays stable across restarts, and does not jump
+  // around on rapid manual refreshes.
+  readonly property var quote: Quotes.quoteForHour(root._cachedHour > 0
+    ? root._cachedHour
+    : References.hourNumber(new Date()), root._quoteOffset)
+  readonly property string quoteText: root.quote ? String(root.quote.text || "") : ""
+  readonly property string quoteAuthor: root.quote ? String(root.quote.author || "") : ""
 
   readonly property string statusText: loading
     ? "Loading…"
@@ -90,6 +101,14 @@ Item {
     root.fetch(References.advanceIndex(base, 1), "manual")
   }
 
+  // Manual quote refresh: moves to the next quote without touching the ayah.
+  // The offset is stored with the cache, so it survives a shell restart and
+  // stays independent of the verse's own rotation.
+  function refreshQuote() {
+    root._quoteOffset = Quotes.normaliseOffset(root._quoteOffset + 1)
+    if (root._cachedIndex >= 0) root.saveQuoteOffset()
+  }
+
   // Automatic path: a new ayah once per clock hour. A translation change
   // refetches the same ayah in the new edition instead of skipping it.
   function refreshIfStale() {
@@ -123,24 +142,33 @@ Item {
     }
   }
 
-  function saveCache(index, translation, hour) {
-    // Mark the cache as current before writing, so a load event triggered by
-    // the write cannot look stale and start a second fetch.
-    root._cachedIndex = index
-    root._cachedTranslation = translation
-    root._cachedHour = hour
-    cacheFile.setText(JSON.stringify({
-      hour: hour,
-      index: index,
-      translation: translation,
-      ayah: index + 1,
+  function cachePayload() {
+    return {
+      hour: root._cachedHour,
+      index: root._cachedIndex,
+      translation: root._cachedTranslation,
+      quoteOffset: root._quoteOffset,
+      ayah: root._cachedIndex + 1,
       surahName: root.surahName,
       surahNumber: root.surahNumber,
       ayahInSurah: root.ayahInSurah,
       text: root.verseText,
       translationName: root.translationName,
       updatedAt: References.isoDateTime(new Date())
-    }, null, 2) + "\n")
+    }
+  }
+
+  function saveCache(index, translation, hour) {
+    // Mark the cache as current before writing, so a load event triggered by
+    // the write cannot look stale and start a second fetch.
+    root._cachedIndex = index
+    root._cachedTranslation = translation
+    root._cachedHour = hour
+    cacheFile.setText(JSON.stringify(root.cachePayload(), null, 2) + "\n")
+  }
+
+  function saveQuoteOffset() {
+    cacheFile.setText(JSON.stringify(root.cachePayload(), null, 2) + "\n")
   }
 
   function _applyCache(raw) {
@@ -163,6 +191,7 @@ Item {
       root._cachedIndex = idx
       root._cachedHour = hour
       root._cachedTranslation = String(data.translation || "")
+      root._quoteOffset = Quotes.normaliseOffset(data.quoteOffset)
 
       if (typeof data.text === "string" && data.text !== "") {
         root.ayahNumber = Number(data.ayah) || idx + 1
@@ -176,6 +205,7 @@ Item {
       root._cachedIndex = -1
       root._cachedHour = -1
       root._cachedTranslation = ""
+      root._quoteOffset = 0
     }
     root._cacheLoaded = true
     root.refreshIfStale()

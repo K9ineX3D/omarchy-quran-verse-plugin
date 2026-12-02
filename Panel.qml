@@ -69,11 +69,16 @@ Panel {
   }
 
   function notifyToday() {
+    var body = verse.verseText !== ""
+      ? References.plainText(verse.verseText)
+      : "Still loading the ayah…"
+    if (verse.quoteText !== "") {
+      body += "\n\n---\n\n" + References.plainText(verse.quoteText)
+        + "\n— " + References.plainText(verse.quoteAuthor)
+    }
     notifyProc.command = ["omarchy-notification-send",
       References.plainText(root.label),
-      verse.verseText !== ""
-        ? References.plainText(verse.verseText)
-        : "Still loading the ayah…"]
+      body]
     notifyProc.running = true
   }
 
@@ -90,6 +95,7 @@ Panel {
     function hide(): void { root.close() }
     function toggle(): void { root.toggle() }
     function refresh(): string { verse.refresh(); return "ok" }
+    function refreshQuote(): string { verse.refreshQuote(); return "ok" }
     function status(): string { return verse.statusText }
   }
 
@@ -122,7 +128,10 @@ Panel {
       anchors.fill: parent
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
-      onTextKey: function(t) { if (t === "r" || t === "R") verse.refresh() }
+      onTextKey: function(t) {
+        if (t === "r" || t === "R") verse.refresh()
+        else if (t === "q" || t === "Q") verse.refreshQuote()
+      }
 
       Flickable {
         id: flick
@@ -194,6 +203,60 @@ Panel {
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.WordWrap
+          }
+
+          PanelSeparator {
+            visible: verse.quoteText !== ""
+            foreground: root.foreground
+            strength: 0.2
+          }
+
+          Column {
+            visible: verse.quoteText !== ""
+            width: parent.width
+            spacing: Style.space(6)
+
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              text: "\u201C" + verse.quoteText + "\u201D"
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+              font.italic: true
+              lineHeight: 1.35
+              lineHeightMode: Text.ProportionalHeight
+              wrapMode: Text.WordWrap
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+
+              Text {
+                width: Math.max(0, parent.width - quoteButton.width - parent.spacing)
+                textFormat: Text.PlainText
+                text: "\u2014 " + verse.quoteAuthor
+                color: root.dim
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.bodySmall
+                font.bold: true
+                elide: Text.ElideRight
+              }
+
+              Button {
+                id: quoteButton
+                text: "New quote"
+                iconText: "\uf021"
+                tooltipText: "Show the next quote"
+                bordered: true
+                enabled: verse.quoteText !== ""
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                fontSize: Style.font.bodySmall
+                onClicked: verse.refreshQuote()
+              }
+            }
           }
         }
       }

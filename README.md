@@ -3,19 +3,27 @@
 ![Quran Verse popup](preview.png)
 
 An [Omarchy](https://omarchy.org) (Quattro shell) bar-widget plugin that shows
-a Quran ayah in English, with its surah name and verse reference. The ayah
-changes every hour, a passive preview appears on screen when the new ayah
-arrives, and a **New verse** button in the popup moves to the next one
-immediately.
+a Quran ayah in English, with its surah name and verse reference. Below the
+ayah, after a divider, it shows a short motivational quote and the name of the
+person who said it. Both change every hour, a passive preview appears on screen
+when the new pair arrives, and a **New verse** button in the popup moves to the
+next ayah immediately.
 
 A book icon sits in the bar; clicking it opens a popup with the surah, verse
-number, translation name, full ayah text, and the refresh button. Longer ayahs
-scroll.
+number, translation name, full ayah text, the quote and its author, and the
+refresh button. Longer ayahs scroll.
 
 The widget walks all **6,236 ayahs** in a fixed rotation: one per hour, no
 repeats until the cycle completes after about 8.5 months. The text is fetched
 from the free, keyless [AlQuran Cloud API](https://alquran.cloud/api) and
 cached locally, so it only hits the network when the ayah changes.
+
+The quote is bundled locally in `Quotes.js` — 180 short motivational quotes
+from historical figures, writers, scientists, athletes and leaders. It changes
+on the same hourly boundary as the ayah, stays stable across restarts, and
+needs no second network request. The **New quote** button (or `q`) moves to the
+next quote on its own; that manual offset is saved with the cache, so the quote
+you picked survives a shell restart.
 
 English only: this plugin does not display Arabic text.
 
@@ -35,24 +43,26 @@ omarchy plugin enable io.github.k9inex3d.quran-verse-of-the-day
 
 ## Usage
 
-- **Left-click** the bar icon: toggle the popup with the current ayah.
+- **Left-click** the bar icon: toggle the popup with the current ayah and quote.
 - **Middle-click**: show the next ayah.
-- **New verse** button in the popup: show the next ayah.
-- **Right-click**: send the current ayah as a desktop notification.
-- With the popup open: `Esc` closes it, `r` shows the next ayah,
-  `Tab`/`Shift+Tab` switches to the neighboring bar panel, and the mouse wheel
-  scrolls long ayahs.
+- **New verse** button in the popup header: show the next ayah.
+- **New quote** button below the quote: show the next quote without changing the ayah.
+- **Right-click**: send the current ayah and quote as a desktop notification.
+- With the popup open: `Esc` closes it, `r` shows the next ayah, `q` shows
+  the next quote, `Tab`/`Shift+Tab` switches to the neighboring bar panel, and
+  the mouse wheel scrolls long ayahs.
 
-The ayah advances automatically within a minute of every clock hour. If the
-computer was asleep or the shell was not running, it advances once when it
-comes back rather than skipping through the missed hours.
+The ayah advances automatically within a minute of every clock hour, and its
+quote changes with it. If the computer was asleep or the shell was not running,
+it advances once when it comes back rather than skipping through the missed
+hours.
 
-When a live hour change brings a new ayah, a passive preview card appears next
-to the bar for 25 seconds. It never takes keyboard focus and never blocks
-clicks, so it will not interrupt typing or swallow input in the application
-underneath. Click the bar icon to open the full, scrollable popup. The preview
-is skipped while the popup is already open, and on the other monitors of a
-multi-monitor bar when they are not focused.
+When a live hour change brings a new ayah and quote, a passive preview card
+appears next to the bar for 25 seconds. It never takes keyboard focus and never
+blocks clicks, so it will not interrupt typing or swallow input in the
+application underneath. Click the bar icon to open the full, scrollable popup.
+The preview is skipped while the popup is already open, and on the other
+monitors of a multi-monitor bar when they are not focused.
 
 ## Configuration
 

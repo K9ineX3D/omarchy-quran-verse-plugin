@@ -49,6 +49,8 @@ OverlayWindow {
   readonly property string reference: verse ? verse.verseReference : ""
   readonly property string editionName: verse ? verse.translationName : ""
   readonly property string bodyText: verse ? verse.verseText : ""
+  readonly property string quoteText: verse ? verse.quoteText : ""
+  readonly property string quoteAuthor: verse ? verse.quoteAuthor : ""
 
   Timer {
     id: hideTimer
@@ -165,6 +167,40 @@ OverlayWindow {
         wrapMode: Text.WordWrap
         maximumLineCount: 14
         elide: Text.ElideRight
+      }
+
+      PanelSeparator {
+        visible: root.quoteText !== ""
+        foreground: Commons.Color.popups.text
+        strength: 0.2
+      }
+
+      Text {
+        visible: root.quoteText !== ""
+        width: parent.width
+        textFormat: Text.PlainText
+        text: "\u201C" + root.quoteText + "\u201D"
+        color: Commons.Color.popups.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+        font.italic: true
+        lineHeight: 1.35
+        lineHeightMode: Text.ProportionalHeight
+        wrapMode: Text.WordWrap
+        maximumLineCount: 4
+        elide: Text.ElideRight
+      }
+
+      Text {
+        visible: root.quoteText !== ""
+        width: parent.width
+        textFormat: Text.PlainText
+        text: "\u2014 " + root.quoteAuthor
+        color: Qt.darker(Commons.Color.popups.text, 1.4)
+        font.family: Style.font.family
+        font.pixelSize: Style.font.caption
+        font.bold: true
+        wrapMode: Text.WordWrap
       }
     }
   }
